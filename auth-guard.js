@@ -81,6 +81,17 @@ function installDev() {
     tell();
     return { ok: true, points };
   };
+  // Games that cost or pay BP (the race). Developer mode only: the amount stays on this phone. A real account needs a server for this.
+  window.bus16DevAddPoints = async delta => {
+    delta = Math.trunc(Number(delta)); if (!Number.isFinite(delta) || Math.abs(delta) > 1000) return { ok: false, reason: 'bad' };
+    const cur = load(), have = Number(cur.points) || 0;
+    if (have + delta < 0) return { ok: false, reason: 'low', points: have };
+    const points = have + delta;
+    save({ points, spinDay: Number(cur.spinDay) || 0 });
+    window.BUS16_USER.profile = Object.assign({}, window.BUS16_USER.profile, { points });
+    tell();
+    return { ok: true, points };
+  };
   // Testers can spin again and again: this clears today's lock (points are kept).
   window.bus16DevResetSpin = () => { const cur = load(); save({ points: Number(cur.points) || 0, spinDay: 0 }); window.BUS16_USER.profile.spinDay = 0; tell(); };
   window.bus16DevResetPoints = () => { save({ points: 0, spinDay: 0 }); window.BUS16_USER.profile = Object.assign({}, window.BUS16_USER.profile, { points: 0, spinDay: 0 }); tell(); };
