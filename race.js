@@ -31,11 +31,11 @@
 
   /* ================= sound + music (all made with the Web Audio API, no files) ================= */
   var A = (function () {
-    var ctx = null, master, musicBus, sfxBus, muted = lsGet('bus16_race_mute') === '1', eng = null, mus = null, bpm = 128;
+    var ctx = null, master, musicBus, sfxBus, muted = lsGet('bus16_race_mute') === '1', eng = null, mus = null, bpm = 108, inten = 0;
     function init() {
       if (!ctx) {
         var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
-        ctx = new AC(); master = ctx.createGain(); master.gain.value = muted ? 0 : 0.8; master.connect(ctx.destination);
+        ctx = new AC(); master = ctx.createGain(); master.gain.value = muted ? 0 : 0.8; var comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 6; master.connect(comp); comp.connect(ctx.destination);
         musicBus = ctx.createGain(); musicBus.gain.value = 0.2; musicBus.connect(master);
         sfxBus = ctx.createGain(); sfxBus.gain.value = 0.7; sfxBus.connect(master);
       }
@@ -72,6 +72,7 @@
       hurt: function () { if (!gate('hurt', 120)) return; tone({ f: 110, f2: 55, type: 'sine', dur: 0.16, vol: 0.3 }); noise({ dur: 0.1, vol: 0.12, freq: 500 }); },
       fast: function () { tone({ f: 300, f2: 1000, type: 'sawtooth', dur: 0.2, vol: 0.14, lp: 2400 }); tone({ f: 600, f2: 1500, type: 'square', dur: 0.14, vol: 0.05, at: 0.05, lp: 3000 }); },
       slow: function () { tone({ f: 880, f2: 880, type: 'sine', dur: 0.22, vol: 0.2 }); tone({ f: 660, f2: 440, type: 'sine', dur: 0.32, vol: 0.2, at: 0.12 }); tone({ f: 70, f2: 45, type: 'sine', dur: 0.3, vol: 0.3 }); },
+      warn: function (next) { var a = next === 'slow' ? [880, 620] : [620, 880]; tone({ f: a[0], type: 'sine', dur: 0.09, vol: 0.2 }); tone({ f: a[1], type: 'sine', dur: 0.11, vol: 0.22, at: 0.13 }); },
       beep: function () { tone({ f: 523, type: 'square', dur: 0.16, vol: 0.14, lp: 2500 }); },
       go: function () { tone({ f: 1046, type: 'square', dur: 0.38, vol: 0.14, lp: 3000 }); api.horn(0.02, 0.35); },
       horn: function (at, dur) { dur = dur || 0.55; [370, 466].forEach(function (f) { tone({ f: f, type: 'sawtooth', dur: dur, vol: 0.12, at: at || 0, lp: 1600, atk: 0.02 }); }); },
@@ -96,27 +97,32 @@
       },
       engineStop: function () { if (!eng) return; var e = eng; eng = null; e.g.gain.setTargetAtTime(0, ctx.currentTime, 0.05); setTimeout(function () { try { e.o1.stop(); e.o2.stop(); } catch (x) {} }, 400); },
 
-      // music: a maqam-Hijaz riff (D, Eb, F#, G, A, Bb, C#) over a maqsum drum pattern, like a service driver's radio
+      // music: a soft, warm groove (kick, clap, hats, bass, pads, and a little pluck late in the race), A minor.
+      // musicSet() makes it faster and louder as the race goes on.
       musicStart: function () {
-        if (!ctx || mus) return; bpm = 128; var step = 0, next = ctx.currentTime + 0.1;
-        var riffA = [12, 13, 16, 13, 12, 8, 7, 8, 12, 13, 16, 17, 19, 17, 16, 13];
-        var riffB = [19, 17, 16, 13, 12, 13, 16, 13, 19, 20, 23, 20, 19, 17, 16, 12];
-        var bass = [0, 0, 7, 0, 0, 0, 7, 5];
-        var drum = ['D', '', 'T', 'T', 'D', '', 'T', ''];
+        if (!ctx || mus) return; bpm = 108; inten = 0; musicBus.gain.cancelScheduledValues(ctx.currentTime); musicBus.gain.value = 0.14;
+        var step = 0, next = ctx.currentTime + 0.1, roots = [0, -4, 3, -2], thirds = [3, 4, 4, 4], pent = [0, 3, 5, 7, 10, 12, 15, 12], lm = [0, 2, 4, 3, 5, 4, 2, 1];
+        function hzA(semi) { return 110 * Math.pow(2, semi / 12); }
         var iv = setInterval(function () {
-          while (next < ctx.currentTime + 0.14) {
-            var s8 = step % 8, bar = Math.floor(step / 16) % 4, riff = bar < 2 ? riffA : riffB, at = next - ctx.currentTime;
-            tone({ f: hz(riff[step % 16]), type: 'sawtooth', dur: 0.2, vol: 0.2, at: at, bus: musicBus, lp: 2300, q: 4 });
-            tone({ f: hz(bass[s8] - 24), type: 'triangle', dur: 0.2, vol: 0.5, at: at, bus: musicBus });
-            if (drum[s8] === 'D') { tone({ f: 150, f2: 50, type: 'sine', dur: 0.16, vol: 0.9, at: at, bus: musicBus }); }
-            if (drum[s8] === 'T') { noise({ dur: 0.05, vol: 0.5, freq: 3200, q: 1.2, at: at, bus: musicBus }); }
-            noise({ dur: 0.025, vol: 0.12, freq: 7000, type: 'highpass', at: at + 0.0, bus: musicBus });
-            next += 60 / bpm / 2; step++;
+          while (next < ctx.currentTime + 0.15) {
+            var s16 = step % 16, bar = Math.floor(step / 16) % 4, at = next - ctx.currentTime, sd = 60 / bpm / 4, root = roots[bar];
+            if (s16 === 0 || s16 === 8 || (inten > 0.5 && s16 === 10) || (inten > 0.8 && (s16 === 4 || s16 === 12))) tone({ f: 125, f2: 42, type: 'sine', dur: 0.2, vol: 0.8, at: at, bus: musicBus });
+            if (s16 === 4 || s16 === 12) noise({ dur: 0.1, vol: 0.3, freq: 1900, q: 0.7, at: at, bus: musicBus });
+            if (s16 % 4 === 2) noise({ dur: 0.03, vol: 0.09, freq: 8500, type: 'highpass', at: at, bus: musicBus });
+            else if (inten > 0.7 && s16 % 2 === 1) noise({ dur: 0.02, vol: 0.05, freq: 8500, type: 'highpass', at: at, bus: musicBus });
+            if (s16 === 0 || s16 === 3 || s16 === 6 || s16 === 8 || s16 === 11 || s16 === 14) tone({ f: hzA(root + (s16 === 3 || s16 === 11 ? 7 : 0)), type: 'triangle', dur: sd * 2, vol: 0.5, at: at, bus: musicBus, lp: 520 });
+            if (s16 === 0) [0, thirds[bar], 7].forEach(function (iv2) { tone({ f: hzA(root + 12 + iv2), type: 'sine', dur: sd * 16 * 1.05, vol: 0.08, at: at, bus: musicBus, atk: 0.3, lp: 1500 }); });
+            if (inten > 0.5 && s16 % 2 === 0 && (s16 === 2 || s16 === 6 || s16 === 10 || s16 === 14)) tone({ f: hzA(24 + pent[lm[(step >> 1) % 8]]), type: 'triangle', dur: sd * 1.7, vol: 0.05 + 0.08 * inten, at: at, bus: musicBus, lp: 2200 });
+            next += sd; step++;
           }
         }, 30);
         mus = { iv: iv };
       },
-      musicBpm: function (b) { bpm = b; },
+      // p = how far into the race (0..1): tempo 108 -> 132 bpm by 50 s, then up to 156 in the last 10 s, and louder all the way
+      musicSet: function (p) {
+        p = Math.max(0, Math.min(1, p)); var e = p * 60; bpm = e <= 50 ? 108 + 24 * (e / 50) : 132 + 24 * ((e - 50) / 10); inten = p;
+        if (ctx && musicBus && mus) musicBus.gain.setTargetAtTime(e <= 50 ? 0.14 + 0.2 * (e / 50) : 0.34 + 0.1 * ((e - 50) / 10), ctx.currentTime, 0.15);
+      },
       musicStop: function () { if (!mus) return; clearInterval(mus.iv); mus = null; }
     };
     return api;
@@ -181,11 +187,11 @@
     '.rc-msg{padding:10px 16px;text-align:center;font-size:18px;font-weight:800;min-height:48px}' +
     /* the race */
     '.rc-game{position:relative;flex:1;display:flex;flex-direction:column;direction:ltr;min-height:0}' +
-    '.rc-top{display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top)) 12px 6px;background:#0a0f1c;z-index:3}' +
-    '.rc-clock{flex:1;text-align:center;line-height:1}.rc-clock b{font-size:32px;font-weight:900;font-variant-numeric:tabular-nums}' +
+    '.rc-top{display:flex;align-items:center;gap:6px;padding:calc(8px + env(safe-area-inset-top)) 8px 6px;background:#0a0f1c;z-index:3;overflow:hidden}' +
+    '.rc-clock{flex:1 1 0;min-width:64px;text-align:center;line-height:1}.rc-clock b{font-size:28px;font-weight:900;font-variant-numeric:tabular-nums}' +
     '.rc-clock.low b{color:#ff6b73;animation:rcblink .5s steps(2) infinite}@keyframes rcblink{50%{opacity:.45}}' +
     '.rc-bar{height:4px;border-radius:2px;background:rgba(255,255,255,.12);margin-top:5px;overflow:hidden}.rc-bar i{display:block;height:100%;width:0;background:#ffc43d}' +
-    '.rc-side{flex:none;width:92px;font-size:12px;color:#93a0b8;line-height:1.3}.rc-side b{display:block;font-size:20px;color:#fff;font-variant-numeric:tabular-nums}' +
+    '.rc-side{flex:0 1 auto;min-width:46px;max-width:72px;font-size:11px;color:#93a0b8;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rc-side b{display:block;font-size:18px;color:#fff;font-variant-numeric:tabular-nums}.rc-top .rc-ib{flex:none;width:38px;height:38px}' +
     '.rc-side.r{text-align:right}' +
     '.rc-board{position:relative;flex:1;min-height:0}' +
     '.rc-board canvas{position:absolute;inset:0;width:100%;height:100%;display:block}' +
@@ -203,12 +209,21 @@
     '.rc-btn .tag{font-size:11px;font-weight:800;max-width:96%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 8px;border-radius:99px;color:#10182c}' +
     '.rc-btn .ico{height:46px;display:grid;place-items:center}.rc-btn .ico svg{height:46px;width:auto}' +
     '.rc-btn .cap{font-size:13px;font-weight:900;letter-spacing:.04em}' +
-    '.rc-btn .pedal{fill:#6b7690}.rc-btn .ridge{stroke:#10182c}.rc-btn .belly{fill:#6b7690}' +
-    '.rc-game.f .rc-btn.me{background:#3a0f14;border-color:#ff4b55;box-shadow:0 0 22px rgba(255,75,85,.55),inset 0 0 18px rgba(255,75,85,.35);animation:rcpulse .5s ease-in-out infinite alternate}' +
-    '.rc-game.f .rc-btn.me .pedal{fill:#ff4b55}.rc-game.f .rc-btn.me .cap{color:#ff8d94}' +
-    '.rc-game.s .rc-btn:not(.me){background:#0d2147;border-color:#4d93ff;box-shadow:0 0 22px rgba(77,147,255,.55),inset 0 0 18px rgba(77,147,255,.35);animation:rcpulse .5s ease-in-out infinite alternate}' +
-    '.rc-game.s .rc-btn:not(.me) .belly{fill:#4d93ff}.rc-game.s .rc-btn:not(.me) .cap{color:#9cc3ff}' +
-    '.rc-game.f .rc-btn:not(.me),.rc-game.s .rc-btn.me{opacity:.45}' +
+    '.rc-btn .gas,.rc-btn .brake{fill:#6b7690}.rc-btn .ridge{stroke:#10182c;fill:none}' +
+    '.rc-btn .ico .brake,.rc-btn .cap.b{display:none}' +
+    '.rc-game.s .rc-btn .ico .gas,.rc-game.s .rc-btn .cap.g{display:none}.rc-game.s .rc-btn .ico .brake{display:block}.rc-game.s .rc-btn .cap.b{display:inline}' +
+    '.rc-btn.me{outline:3px solid #ffc43d;outline-offset:-1px}' +
+    '.rc-game.f .rc-btn{background:#3a0f14;border-color:#ff4b55;box-shadow:0 0 22px rgba(255,75,85,.55),inset 0 0 18px rgba(255,75,85,.35);animation:rcpulse .5s ease-in-out infinite alternate}' +
+    '.rc-game.f .rc-btn .gas{fill:#ff4b55}.rc-game.f .rc-btn .cap{color:#ff8d94}' +
+    '.rc-game.s .rc-btn{background:#0d2147;border-color:#4d93ff;box-shadow:0 0 22px rgba(77,147,255,.55),inset 0 0 18px rgba(77,147,255,.35);animation:rcpulse .5s ease-in-out infinite alternate}' +
+    '.rc-game.s .rc-btn .brake{fill:#4d93ff}.rc-game.s .rc-btn .cap{color:#9cc3ff}' +
+    '.rc-warn{position:absolute;inset:0;pointer-events:none;z-index:2;opacity:0}' +
+    '.rc-game.wf .rc-warn{opacity:1;box-shadow:inset 0 0 46px 10px rgba(255,75,85,.9);animation:rcwarn .25s steps(2) infinite}' +
+    '.rc-game.ws .rc-warn{opacity:1;box-shadow:inset 0 0 46px 10px rgba(77,147,255,.9);animation:rcwarn .25s steps(2) infinite}' +
+    '@keyframes rcwarn{50%{opacity:.3}}' +
+    '.rc-banner.warn small{font-size:17px;font-weight:900;animation:rcwarn .25s steps(2) infinite}' +
+    '.rc-banner.warn.wf small{color:#ff6b73}.rc-banner.warn.ws small{color:#7db0ff}' +
+    '.sim{font-style:normal;font-size:11px;font-weight:800;padding:2px 7px;border-radius:99px;background:rgba(244,166,42,.18);color:#ffd58a;margin-inline-start:6px;white-space:nowrap}' +
     '@keyframes rcpulse{to{transform:scale(1.02)}}' +
     '.rc-game .rc-btn.dn{animation:none}' +
     /* result */
@@ -235,9 +250,9 @@
   var svgBack = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6l-6 6 6 6"/></svg>';
   var svgX = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   function svgSound(off) { return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.6l4.4 3.8V5.7L7.6 9.5z"/>' + (off ? '<path d="M16 9.5l5 5M21 9.5l-5 5"/>' : '<path d="M15.6 9a4.2 4.2 0 0 1 0 6M18 6.6a7.6 7.6 0 0 1 0 10.8"/>') + '</svg>'; }
-  // the gas pedal (your own button) and the passenger STOP bell (the other buses' buttons)
-  var svgPedal = '<svg viewBox="0 0 44 64"><path class="pedal" d="M9 4h26a5 5 0 0 1 5 5l-3 46a5 5 0 0 1-5 4.7H12A5 5 0 0 1 7 55L4 9a5 5 0 0 1 5-5z"/><path class="ridge" stroke-width="3" stroke-linecap="round" d="M12 18h20M12 28h20M12 38h20M12 48h20"/></svg>';
-  var svgBell = '<svg viewBox="0 0 44 64"><path class="belly" d="M22 8c-9 0-14 7-14 17v12l-5 7h38l-5-7V25c0-10-5-17-14-17z"/><circle class="belly" cx="22" cy="52" r="5"/><rect class="belly" x="19" y="2" width="6" height="8" rx="3"/></svg>';
+  // every lane has the same pedal: a tall GAS pedal in FAST, a wide BRAKE pedal in SLOW
+  var svgGas = '<svg class="gas" viewBox="0 0 44 64"><path class="gas" d="M9 4h26a5 5 0 0 1 5 5l-3 46a5 5 0 0 1-5 4.7H12A5 5 0 0 1 7 55L4 9a5 5 0 0 1 5-5z"/><path class="ridge" stroke-width="3" stroke-linecap="round" d="M12 18h20M12 28h20M12 38h20M12 48h20"/></svg>';
+  var svgBrake = '<svg class="brake" viewBox="0 0 76 64"><rect class="brake" x="32" y="1" width="12" height="12" rx="3"/><rect class="brake" x="3" y="11" width="70" height="48" rx="13"/><path class="ridge" stroke-width="3" stroke-linecap="round" d="M14 26h48M14 35h48M14 44h48"/></svg>';
   function coinHtml() { return '<span class="rc-coin">BP</span>'; }
 
   /* ================= state ================= */
@@ -327,7 +342,7 @@
     var slotsHtml = function (filled) {
       var o = '<div class="rc-slot in"><span class="av" style="background:' + COLORS[0] + '">' + esc((user().username || 'me').charAt(0).toUpperCase()) + '</span><b>' + esc(user().username || t('rc.you')) + ' · ' + esc(t('rc.you')) + '</b></div>';
       for (var i = 0; i < n - 1; i++) {
-        o += i < filled ? '<div class="rc-slot in" data-i="' + i + '"><span class="av" style="background:' + COLORS[i + 1] + '">' + esc(names[i].charAt(0).toUpperCase()) + '</span><b>' + esc(names[i]) + '</b></div>'
+        o += i < filled ? '<div class="rc-slot in" data-i="' + i + '"><span class="av" style="background:' + COLORS[i + 1] + '">' + esc(names[i].charAt(0).toUpperCase()) + '</span><b>' + esc(names[i]) + (PVP_LIVE ? '' : '<i class="sim">' + esc(t('rc.sim')) + '</i>') + '</b></div>'
           : '<div class="rc-slot empty"><span class="av"></span><b style="color:#93a0b8;font-weight:600">' + esc(t('rc.waiting')) + '</b></div>';
       }
       return o;
@@ -366,11 +381,11 @@
       if (i === meLane) { P.push({ me: true, name: (u && u.username) || t('rc.you'), color: COLORS[0] }); bots.push(null); continue; }
       others++;
       P.push({ me: false, name: o.mode === 'pvp' ? o.names[others - 1] : t('rc.bot' + others), color: COLORS[others] });
-      var lvl = o.mode === 'pvp' ? { rate: 5.4 + r() * 3.4, react: [170, 300], wrong: 0.04, aim: 0.7 } : o.level;
+      var lvl = o.mode === 'pvp' ? 'rival' : o.level;   // simulated PvP players: a bit stronger than Pro
       bots.push(C.makeBot(lvl, i, seed));
     }
     G = { mode: o.mode, n: n, me: meLane, P: P, bots: bots, seed: seed, s: C.create({ seed: seed, n: n }), taps: [], used: 0, phase: 'cd', cdStart: now(), t0: 0, lastType: null, flashT: -9999, flashType: 'fast',
-      parts: [], hurtT: [], boostT: [], cdN: 4, paid: !!o.paid, level: o.level, prefsN: n, myTaps: 0, lowN: 4, endAt: 0, W: 0, H: 0, pendingFx: [] };
+      sim: o.mode === 'pvp' && !PVP_LIVE, parts: [], hurtT: [], boostT: [], cdN: 4, paid: !!o.paid, level: o.level, prefsN: n, myTaps: 0, lowN: 4, endAt: 0, W: 0, H: 0, pendingFx: [] };
     for (i = 0; i < n; i++) { G.hurtT.push(-9999); G.boostT.push(-9999); }
     renderGame(); show('game'); sizeCanvas(); document.documentElement.classList.add('racing');
     cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
@@ -380,12 +395,12 @@
     var n = G.n, btns = '';
     for (var i = 0; i < n; i++) {
       var me = i === G.me, p = G.P[i];
-      btns += '<button class="rc-btn' + (me ? ' me' : '') + '" data-lane="' + i + '" aria-label="' + esc((me ? t('rc.gas') : t('rc.stop')) + ' ' + p.name) + '"><span class="tag" style="background:' + p.color + '">' + esc(me ? t('rc.you') : p.name) + '</span><span class="ico">' + (me ? svgPedal : svgBell) + '</span><span class="cap">' + esc(me ? t('rc.gas') : t('rc.stop')) + '</span></button>';
+      btns += '<button class="rc-btn' + (me ? ' me' : '') + '" data-lane="' + i + '" aria-label="' + esc(t('rc.gas') + ' / ' + t('rc.brake') + ' ' + p.name) + '"><span class="tag" style="background:' + p.color + '">' + esc(me ? t('rc.you') : p.name) + '</span><span class="ico">' + svgGas + svgBrake + '</span><span class="cap g">' + esc(t('rc.gas')) + '</span><span class="cap b">' + esc(t('rc.brake')) + '</span></button>';
     }
     el.game.className = 'rc-game';
     el.game.innerHTML = '<div class="rc-top"><div class="rc-side"><span>' + esc(t('rc.pos')) + '</span><b id="rcPos">–</b></div><div class="rc-clock" id="rcClock"><b id="rcTime">1:00</b><div class="rc-bar"><i id="rcBar"></i></div></div>' +
       '<div class="rc-side r"><span>' + esc(t('rc.kmh')) + '</span><b id="rcSpd">0</b></div><button class="rc-ib" id="rcGMute" aria-label="' + esc(t('rc.sound')) + '">' + svgSound(A.muted) + '</button><button class="rc-ib" id="rcQuit" aria-label="' + esc(t('rc.quit.yes')) + '">' + svgX + '</button></div>' +
-      '<div class="rc-board" id="rcBoard"><canvas id="rcCv"></canvas><div class="rc-banner" id="rcBanner"><b></b><small></small></div><div class="rc-cd" id="rcCd"></div></div>' +
+      '<div class="rc-board" id="rcBoard"><canvas id="rcCv"></canvas><div class="rc-warn"></div><div class="rc-banner" id="rcBanner"><b></b><small></small></div><div class="rc-cd" id="rcCd"></div></div>' +
       '<div class="rc-btns" id="rcBtns">' + btns + '</div>';
     G.cv = el.game.querySelector('#rcCv'); G.cx = G.cv.getContext('2d');
     el.game.querySelectorAll('.rc-btn').forEach(function (b) {
@@ -444,7 +459,7 @@
   }
   function onPhase(type) {
     var first = G.lastType === null; G.lastType = type; G.flashT = now(); G.flashType = type;
-    el.game.classList.remove('f', 's'); el.game.classList.add(type === 'fast' ? 'f' : 's');
+    el.game.classList.remove('f', 's', 'wf', 'ws'); el.game.classList.add(type === 'fast' ? 'f' : 's'); G.warn = null;
     var b = G.dom.banner; b.className = 'rc-banner pop ' + (type === 'fast' ? 'f' : 's');
     b.querySelector('b').textContent = t(type === 'fast' ? 'rc.fast' : 'rc.slow'); b.querySelector('small').textContent = t(type === 'fast' ? 'rc.fast.hint' : 'rc.slow.hint');
     void b.offsetWidth;
@@ -469,7 +484,18 @@
       var left = Math.max(0, G.s.duration - G.s.t), sec = Math.ceil(left / 1000);
       dom.time.textContent = Math.floor(sec / 60) + ':' + ('0' + (sec % 60)).slice(-2); dom.bar.style.width = (G.s.t / G.s.duration * 100) + '%';
       dom.clock.classList.toggle('low', left <= 10000);
-      if (left <= 10000) A.musicBpm(150);
+      A.musicSet(G.s.t / G.s.duration);
+      // 0.5 s warning before every real FAST <-> SLOW switch
+      var segs = G.segs || (G.segs = C.segments(G.s.schedule)), ks = -1, wt = null;
+      for (var q2 = 0; q2 < segs.length; q2++) if (rt < segs[q2].t1) { ks = q2; break; }
+      if (ks >= 0 && ks < segs.length - 1 && segs[ks].t1 - rt <= 500 && !G.s.done) wt = segs[ks + 1].type;
+      if (wt !== G.warn) {
+        G.warn = wt;
+        if (wt) {
+          el.game.classList.add(wt === 'slow' ? 'ws' : 'wf'); A.warn(wt);
+          dom.banner.classList.add('warn', wt === 'slow' ? 'ws' : 'wf'); dom.banner.querySelector('small').textContent = t('rc.warn.' + wt);
+        } else el.game.classList.remove('wf', 'ws');
+      }
       if (sec <= 3 && sec !== G.lowN && sec > 0) { G.lowN = sec; A.low(); }
       var order = C.ranking(G.s), place = order.indexOf(G.me) + 1; dom.pos.textContent = t('rc.p' + place);
       var v = G.s.buses[G.me].v; dom.spd.textContent = Math.round(v); A.engineSet(v);
@@ -510,6 +536,7 @@
     if (st.hurt) { c.fillStyle = 'rgba(80,150,255,.45)'; rr(c, x, y, w, h, w * 0.2); c.fill(); }
     c.restore();
   }
+  function fmtDist(m) { return m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(1) + ' km'; }
   function render(tnow, rt) {
     var c = G.cx, W = G.W, H = G.H, n = G.n, s = G.s; if (!W) return;
     c.setTransform(G.dpr, 0, 0, G.dpr, 0, 0);
@@ -522,7 +549,7 @@
     // positions (smooth between steps)
     var alpha = G.phase === 'run' ? Math.max(0, Math.min(1, (rt - s.t) / C.CFG.TICK)) : 0, xs = [], mx = -1;
     for (var i = 0; i < n; i++) { var b = s.buses[i]; xs[i] = b.x + b.v / 3.6 * (C.CFG.TICK / 1000) * alpha; if (xs[i] > mx) mx = xs[i]; }
-    var laneW = W / n, scroll = mx * PXM;
+    var laneW = W / n, scroll = xs[G.me] * PXM;
     // lane lines (dashed, scrolling with the leader)
     c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 3; c.setLineDash([26, 22]); c.lineDashOffset = -(scroll % 48);
     for (i = 1; i < n; i++) { c.beginPath(); c.moveTo(i * laneW, 0); c.lineTo(i * laneW, H); c.stroke(); }
@@ -530,12 +557,25 @@
     c.fillStyle = 'rgba(255,196,61,.9)'; c.fillRect(0, 0, 4, H); c.fillRect(W - 4, 0, 4, H);
     // little road marks that make speed visible
     c.fillStyle = 'rgba(255,255,255,.07)'; for (i = 0; i < n; i++) { var oy = (scroll * 1.0 + i * 91) % 160; for (var yy = -160; yy < H + 160; yy += 160) c.fillRect(i * laneW + laneW * 0.2, yy + oy, 2, 28); }
-    // buses
-    var bw = Math.min(laneW * 0.56, 78), bh = bw * 2.1, top = 112 + bh / 2, maxDy = H - top - bh / 2 - 6, order = [];
+    // buses. The camera follows YOUR bus. Gaps are squeezed on a log scale, so a rival who is a little ahead or behind
+    // stays on screen; only past DMAX metres does the bus leave and a pointer with the real distance take its place.
+    var bw = Math.min(laneW * 0.5, 58, H * 0.085), bh = bw * 2.1, bandTop = 86, meL = G.me;
+    var meY = bandTop + (H - bandTop) * 0.56, upR = Math.max(10, meY - (bandTop + 30 + bh / 2)), dnR = Math.max(10, (H - 28 - bh / 2) - meY);
+    var D0 = 14, DMAX = 110, LK = Math.log(1 + DMAX / D0), order = [], ptrs = [];
+    // the start line: a chequered strip across all lanes where the buses begin, it rolls away behind you as you drive
+    var ly = meY - bh / 2 - 52 + xs[meL] * PXM;
+    if (ly < H + 30) {
+      var sq = 11, cols = Math.ceil((W - 8) / sq);
+      c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(4, ly + 2, W - 8, sq * 2 + 2);
+      for (var rw = 0; rw < 2; rw++) for (var cl = 0; cl < cols; cl++) { c.fillStyle = (rw + cl) % 2 ? '#10131c' : '#f4f6fb'; c.fillRect(4 + cl * sq, ly + rw * sq, Math.min(sq, W - 4 - 4 - cl * sq), sq); }
+      c.fillStyle = 'rgba(255,255,255,.9)'; c.font = '900 11px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.fillText(t('rc.startline'), W / 2, ly - 5);
+    }
     for (i = 0; i < n; i++) order.push(i); order.sort(function (a, b) { return xs[b] - xs[a]; });
     var rank = C.ranking(s), nt = tnow;
     for (var q = n - 1; q >= 0; q--) {
-      i = order[q]; var gap = mx - xs[i], dy = maxDy * (1 - Math.exp(-gap / 45)), cx = i * laneW + laneW / 2, cy = top + dy, bus = s.buses[i];
+      i = order[q]; var d = xs[i] - xs[meL], ad = Math.abs(d), cx = i * laneW + laneW / 2, bus = s.buses[i];
+      if (i !== meL && ad >= DMAX) { ptrs.push({ i: i, d: d, cx: cx }); G.P[i]._cy = null; continue; }
+      var f = Math.log(1 + ad / D0) / LK, cy = d >= 0 ? meY - upR * f : meY + dnR * f;
       G.P[i]._cy = cy;
       // speed streaks behind
       var sl = Math.min(1, bus.v / 90); if (sl > 0.05) { c.strokeStyle = 'rgba(255,255,255,' + (0.1 + 0.18 * sl) + ')'; c.lineWidth = 2; for (var k = -1; k <= 1; k += 2) { var yo = (nt * 0.9 + k * 37 + i * 13) % 60; c.beginPath(); c.moveTo(cx + k * bw * 0.62, cy + bh / 2 + yo); c.lineTo(cx + k * bw * 0.62, cy + bh / 2 + yo + 20 + 40 * sl); c.stroke(); } }
@@ -550,7 +590,22 @@
       c.font = '800 12px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; var tw = Math.min(laneW - 6, c.measureText(label).width + 16);
       c.fillStyle = i === G.me ? '#ffc43d' : 'rgba(10,15,28,.82)'; rr(c, cx - tw / 2, cy - bh / 2 - 24, tw, 20, 10); c.fill();
       c.fillStyle = i === G.me ? '#3a2400' : '#fff'; var shown = label; while (shown.length > 3 && c.measureText(shown).width > tw - 10) shown = shown.slice(0, -2); if (shown !== label) shown += '…'; c.fillText(shown, cx, cy - bh / 2 - 14);
+      // how far this rival really is from you (the picture is squeezed, so say the true number)
+      if (i !== meL) {
+        var dt2 = (d > 0 ? '▲ ' : '▼ ') + fmtDist(ad); c.font = '800 11px sans-serif'; var dw = c.measureText(dt2).width + 14;
+        c.fillStyle = 'rgba(10,15,28,.82)'; rr(c, cx - dw / 2, cy + bh / 2 + 4, dw, 17, 8.5); c.fill(); c.fillStyle = G.P[i].color; c.fillText(dt2, cx, cy + bh / 2 + 13);
+      }
     }
+    // pointers for the buses that are too far to show: a pill at the edge of their lane with the real distance
+    ptrs.forEach(function (pt) {
+      var ahead = pt.d > 0, col = G.P[pt.i].color, txt = '#' + (rank.indexOf(pt.i) + 1) + ' ' + (ahead ? '▲' : '▼') + ' ' + fmtDist(Math.abs(pt.d));
+      c.font = '800 13px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      var pw = Math.min(laneW - 10, c.measureText(txt).width + 18), ph = 26, px = pt.cx - pw / 2, py = ahead ? bandTop + 6 : H - ph - 6;
+      var gg = c.createLinearGradient(0, ahead ? bandTop : H, 0, ahead ? bandTop + 64 : H - 64); gg.addColorStop(0, col); gg.addColorStop(1, 'rgba(0,0,0,0)');
+      c.globalAlpha = 0.28; c.fillStyle = gg; c.fillRect(pt.cx - laneW / 2 + 2, ahead ? bandTop : H - 64, laneW - 4, 64); c.globalAlpha = 1;
+      c.fillStyle = 'rgba(10,15,28,.92)'; rr(c, px, py, pw, ph, 13); c.fill(); c.lineWidth = 3; c.strokeStyle = col; rr(c, px, py, pw, ph, 13); c.stroke();
+      c.fillStyle = '#fff'; var sh2 = txt; while (sh2.length > 4 && c.measureText(sh2).width > pw - 12) sh2 = sh2.slice(0, -1); c.fillText(sh2, pt.cx, py + ph / 2 + 1);
+    });
     // pending effects (ice on hit buses)
     if (G.pendingFx) { G.pendingFx.forEach(function (f) { var p = G.P[f.lane]; if (p && p._cy != null) spawn('ice', f.lane * laneW + laneW / 2, p._cy - bh * 0.1, 3); }); G.pendingFx.length = 0; }
     // particles
@@ -585,7 +640,7 @@
     if (!G || G !== g) return; var s = g.s, order = C.ranking(s), place = order.indexOf(g.me) + 1, won = place === 1, pvp = g.mode === 'pvp' && g.paid, prize = PRIZE[g.n], me = s.buses[g.me];
     var rows = order.map(function (lane, k) {
       var b = s.buses[lane], p = g.P[lane];
-      return '<div class="rc-row' + (p.me ? ' me' : '') + '"><span class="pl">' + (k + 1) + '</span><span class="dot" style="background:' + p.color + '"></span><span class="nm">' + esc(p.me ? t('rc.you') + ' · ' + p.name : p.name) + '</span><span class="ds">' + (b.x / 1000).toFixed(2) + ' ' + esc(t('rc.km')) + '</span></div>';
+      return '<div class="rc-row' + (p.me ? ' me' : '') + '"><span class="pl">' + (k + 1) + '</span><span class="dot" style="background:' + p.color + '"></span><span class="nm">' + esc(p.me ? t('rc.you') + ' · ' + p.name : p.name) + (g.sim && !p.me ? '<i class="sim">' + esc(t('rc.sim')) + '</i>' : '') + '</span><span class="ds">' + (b.x / 1000).toFixed(2) + ' ' + esc(t('rc.km')) + '</span></div>';
     }).join('');
     var bpLines = '';
     if (pvp) bpLines = won ? '<div class="rc-bpl pos"><span>' + esc(t('rc.prize')) + '</span>' + bpHtml('+' + prize + ' BP') + '</div>' : '<div class="rc-bpl neg"><span>' + esc(t('rc.lost', { n: bpTxt(ENTRY) })) + '</span>' + bpHtml('−' + ENTRY + ' BP') + '</div>';

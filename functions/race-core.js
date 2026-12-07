@@ -6,9 +6,10 @@
  * Keep this file identical in the site and in functions/ (a test checks that).
  *
  * Time is in milliseconds, the game runs in fixed steps of TICK ms.
- * A "tap" is { t, from, to }: at time t, lane `from` pressed the button under lane `to`.
- *   - phase FAST: pressing your own button speeds you up. Pressing someone else's button speeds THEM up a little (a mistake).
- *   - phase SLOW: pressing someone else's button slows THEM down. Pressing your own slows you a little (a mistake).
+ * A "tap" is { t, from, to }: at time t, lane `from` pressed the pedal under lane `to`.
+ *   - phase FAST: every pedal is a GAS pedal. Your own speeds you up. Someone else's helps THEM (a mistake).
+ *   - phase SLOW: every pedal is a BRAKE. Someone else's slows THEM down (good). Your own slows YOU (a mistake).
+ *   A brake press always removes BRAKE km/h, it never stops a bus on the spot.
  */
 (function (root) {
   'use strict';
@@ -18,17 +19,15 @@
     DURATION: 60000,       // a race lasts one minute
     COUNTDOWN: 3000,       // 3-2-1 before the clock starts (not part of the race time)
     MIN_GAP: 45,           // ms: a player cannot tap faster than ~22 times a second (stops auto-clickers a little)
-    K_FAST: 1.0,           // how fast a bus loses speed by itself (per second) during FAST
-    K_SLOW: 1.6,           // ...and during SLOW (everyone brakes)
-    BOOST: 7.5,            // km/h gained by one correct tap
-    COMBO_MAX: 20,         // taps in a row (each within COMBO_GAP) that build the bonus
+    DRAG: 0.3,             // a bus rolls: it loses 30% of its speed per second by itself...
+    FRICTION: 1.0,         // ...and 1 km/h more per second, so it does coast to a stop, slowly
+    GAS: 3.2,              // km/h gained by one gas press
+    COMBO_MAX: 20,         // presses in a row (each within COMBO_GAP) that build the bonus
     COMBO_GAP: 320,        // ms
-    COMBO_BONUS: 0.6,      // +60% boost at full combo
-    V_CAP: 160,            // the boost fades out as speed approaches this
-    HIT: 0.91,             // one tap on a rival during SLOW keeps 91% of their speed...
-    HIT_FLAT: 2.0,         // ...and takes 2 km/h more
-    HELP: 2.5,             // km/h a rival gets when you wrongly tap their button during FAST
-    OWN_MISTAKE: 0.97      // pressing your own button during SLOW keeps 97% of your speed
+    COMBO_BONUS: 0.6,      // +60% gas at full combo
+    V_CAP: 140,            // the gas fades out as speed approaches this
+    BRAKE: 3,              // km/h taken away by ONE brake press (a bus at 20 km/h needs 7 presses to stop)
+    HELP: 0.6              // a rival whose gas you press by mistake gets 60% of a normal gas press (no combo)
   };
 
   // ---- small seeded random generator (mulberry32) so every phone sees the same phases ----
@@ -62,6 +61,16 @@
     return schedule[schedule.length - 1];
   }
 
+  // The same list, but neighbours of the same kind joined, so each entry is a real FAST<->SLOW switch.
+  function segments(schedule) {
+    var out = [];
+    for (var i = 0; i < schedule.length; i++) {
+      var p = schedule[i], l = out[out.length - 1];
+      if (l && l.type === p.type) l.t1 = p.t1; else out.push({ t0: p.t0, t1: p.t1, type: p.type });
+    }
+    return out;
+  }
+
   function create(opts) {
     var n = opts.n, duration = opts.duration || CFG.DURATION, buses = [];
     for (var i = 0; i < n; i++) buses.push({ x: 0, v: 0, combo: 0, lastTap: -1e9, lastOk: -1e9, taps: 0, ok: 0, bad: 0, hits: 0, hurt: 0, vmax: 0 });
@@ -77,30 +86,28 @@
     P.lastTap = t; P.taps++;
     var ph = phaseAt(s.schedule, t).type, res;
     if (ph === 'fast') {
-      if (from === to) {
+      if (from === to) {                                 // own gas
         P.combo = (t - P.lastOk <= CFG.COMBO_GAP) ? Math.min(CFG.COMBO_MAX, P.combo + 1) : 1; P.lastOk = t;
         var f = Math.max(0, 1 - Math.pow(P.v / CFG.V_CAP, 2));
-        P.v += CFG.BOOST * (1 + CFG.COMBO_BONUS * P.combo / CFG.COMBO_MAX) * f; P.ok++; res = 'ok';
-      } else {                                           // wrongly boosted a rival
+        P.v += CFG.GAS * (1 + CFG.COMBO_BONUS * P.combo / CFG.COMBO_MAX) * f; P.ok++; res = 'ok';
+      } else {                                           // wrongly gave a rival gas
         P.combo = 0; P.bad++;
-        T.v += CFG.HELP * Math.max(0, 1 - Math.pow(T.v / CFG.V_CAP, 2)); res = 'help';
+        T.v += CFG.GAS * CFG.HELP * Math.max(0, 1 - Math.pow(T.v / CFG.V_CAP, 2)); res = 'help';
       }
     } else {
-      if (from !== to) {                                 // a good hit
-        T.v = Math.max(0, T.v * CFG.HIT - CFG.HIT_FLAT); T.hurt++; P.hits++; P.ok++; res = 'hit';
-      } else {                                           // pressed own button while everybody brakes
-        P.combo = 0; P.bad++; P.v *= CFG.OWN_MISTAKE; res = 'bad';
-      }
+      T.v = Math.max(0, T.v - CFG.BRAKE);                // a brake press, whoever's pedal it was
+      if (from !== to) { T.hurt++; P.hits++; P.ok++; res = 'hit'; }
+      else { P.combo = 0; P.bad++; res = 'bad'; }       // braked yourself
     }
     return res;
   }
 
   // Move the race forward by one step.
   function stepOnce(s) {
-    var dt = CFG.TICK / 1000, ph = phaseAt(s.schedule, s.t).type, k = ph === 'fast' ? CFG.K_FAST : CFG.K_SLOW, e = Math.exp(-k * dt);
+    var dt = CFG.TICK / 1000, e = Math.exp(-CFG.DRAG * dt);
     for (var i = 0; i < s.n; i++) {
       var b = s.buses[i];
-      b.v *= e; if (b.v < 0.01) b.v = 0;
+      b.v = Math.max(0, b.v * e - CFG.FRICTION * dt);
       b.x += b.v / 3.6 * dt;                             // metres
       if (b.v > b.vmax) b.vmax = b.v;
     }
@@ -140,8 +147,9 @@
   // then tap at their own steady speed with a little jitter. They almost never press the wrong button.
   var LEVELS = {
     easy:   { rate: 4.6, react: [210, 330], wrong: 0.05, aim: 0.55 },
-    pro:    { rate: 6.6, react: [150, 250], wrong: 0.02, aim: 0.75 },
-    legend: { rate: 8.6, react: [110, 190], wrong: 0.01, aim: 0.9 }
+    pro:    { rate: 6.4, react: [150, 250], wrong: 0.02, aim: 0.75 },
+    legend: { rate: 8.3, react: [110, 190], wrong: 0.01, aim: 0.9 },
+    rival:  { rate: 7.2, react: [130, 230], wrong: 0.02, aim: 0.8 }     // the simulated PvP players: a bit stronger than Pro
   };
 
   // A bot decides its taps one at a time. `next` returns { t, to } or null (it is waiting).
@@ -169,7 +177,7 @@
     };
   }
 
-  var api = { CFG: CFG, LEVELS: LEVELS, rng: rng, makeSchedule: makeSchedule, phaseAt: phaseAt, create: create, tap: tap, stepOnce: stepOnce,
+  var api = { CFG: CFG, LEVELS: LEVELS, rng: rng, makeSchedule: makeSchedule, segments: segments, phaseAt: phaseAt, create: create, tap: tap, stepOnce: stepOnce,
     advance: advance, ranking: ranking, replay: replay, makeBot: makeBot };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.bus16RaceCore = api;
 })(typeof window !== 'undefined' ? window : this);
