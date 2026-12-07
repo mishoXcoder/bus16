@@ -7,7 +7,7 @@ Status (6 Dec 2026): **Practice works for everyone. PvP works in test mode only*
 - 60 seconds, 2 to 4 buses, one lane each, a pedal under each lane. **Every pedal is the same**:
   - **FAST (red): every pedal is a GAS pedal.** Tap your own to speed up. Tap someone else's by mistake and you help them (they get 60% of a normal gas press).
   - **SLOW (blue): every pedal is a BRAKE pedal.** Tap a rival's to slow them down (usually the leader). Tap your own by mistake and you slow yourself.
-- **A brake press takes off exactly 3 km/h and never stops a bus on the spot.** A bus at 20 km/h needs 7 presses to stop. A bus also rolls on its own: it loses 30% of its speed per second plus 1 km/h, so if you stop tapping gas you coast down slowly.
+- **A brake press takes off exactly 1 km/h and never stops a bus on the spot.** A bus at 20 km/h needs 20 presses to stop. A bus also rolls on its own (the drag): it loses 40% of its speed per second plus 1 km/h, so if you stop tapping gas you coast down. Brakes now nudge, and the drag does most of the slowing. Both numbers are at the top of `race-core.js` (`BRAKE`, `DRAG`).
 - **0.5 second warning** before every real FAST/SLOW switch: the screen edge pulses in the colour that is coming, the banner says "SLOW next!" or "FAST next!", and two short beeps play (rising for FAST, falling for SLOW). The warning is measured at exactly 500 ms in the tests.
 - Fast fingers win: a run of quick taps builds a combo (up to +60% per tap), speed fades out near 140 km/h so nobody runs away, and taps closer than 45 ms are ignored (about 22 per second) so a simple auto-clicker gains nothing.
 - The bus in front when the clock hits zero wins.
@@ -29,9 +29,9 @@ The entry is taken when the match is found (you see it leave your balance), the 
 
 Computer drivers (tested with a simulated human who taps at a steady speed, with the 0.5 s warning counted as reaction time):
 - **Easy** is beaten by about 6 taps a second.
-- **Pro** needs about 7 taps a second in a 4-bus race.
+- **Pro** needs about 7 to 8 taps a second in a 4-bus race.
 - **Legend** needs about 10 to 12 or more. Still very hard, as you wanted.
-- **PvP players (simulated)** are a new level, slightly stronger than Pro: about 8 taps a second to win a 4-bus race half the time.
+- **PvP players (simulated)** are a new level, slightly stronger than Pro: about 8 taps a second to win a 4-bus race about half the time.
 They stop the old action the instant the phase changes, wait a human reaction time, and press the right button about 98% of the time.
 
 **Who you meet in PvP today:** real online PvP is not live yet, so the other players in test mode are computers. They now carry a small "simulated" tag in the search screen and on the results screen.

@@ -19,14 +19,14 @@
     DURATION: 60000,       // a race lasts one minute
     COUNTDOWN: 3000,       // 3-2-1 before the clock starts (not part of the race time)
     MIN_GAP: 45,           // ms: a player cannot tap faster than ~22 times a second (stops auto-clickers a little)
-    DRAG: 0.3,             // a bus rolls: it loses 30% of its speed per second by itself...
+    DRAG: 0.4,             // a bus rolls: it loses 40% of its speed per second by itself...
     FRICTION: 1.0,         // ...and 1 km/h more per second, so it does coast to a stop, slowly
     GAS: 3.2,              // km/h gained by one gas press
     COMBO_MAX: 20,         // presses in a row (each within COMBO_GAP) that build the bonus
     COMBO_GAP: 320,        // ms
     COMBO_BONUS: 0.6,      // +60% gas at full combo
     V_CAP: 140,            // the gas fades out as speed approaches this
-    BRAKE: 3,              // km/h taken away by ONE brake press (a bus at 20 km/h needs 7 presses to stop)
+    BRAKE: 1,              // km/h taken away by ONE brake press (1 km/h: it only nudges a bus, the drag does the rest)
     HELP: 0.6              // a rival whose gas you press by mistake gets 60% of a normal gas press (no combo)
   };
 
@@ -147,9 +147,9 @@
   // then tap at their own steady speed with a little jitter. They almost never press the wrong button.
   var LEVELS = {
     easy:   { rate: 4.6, react: [210, 330], wrong: 0.05, aim: 0.55 },
-    pro:    { rate: 6.4, react: [150, 250], wrong: 0.02, aim: 0.75 },
-    legend: { rate: 8.3, react: [110, 190], wrong: 0.01, aim: 0.9 },
-    rival:  { rate: 7.2, react: [130, 230], wrong: 0.02, aim: 0.8 }     // the simulated PvP players: a bit stronger than Pro
+    pro:    { rate: 6.8, react: [150, 250], wrong: 0.02, aim: 0.75 },
+    legend: { rate: 8.8, react: [110, 190], wrong: 0.01, aim: 0.9 },
+    rival:  { rate: 7.7, react: [130, 230], wrong: 0.02, aim: 0.8 }     // the simulated PvP players: a bit stronger than Pro
   };
 
   // A bot decides its taps one at a time. `next` returns { t, to } or null (it is waiting).
