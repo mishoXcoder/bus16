@@ -7,8 +7,8 @@
 <title data-i18n-doc="h.doc">Bus 16</title>
 <!-- Login gate: the page stays hidden until the visitor is signed in. Keep these two lines. -->
 <style>html{visibility:hidden}</style>
-<script src="i18n.js?v=20261207"></script>
-<script type="module" src="auth-guard.js?v=20261207"></script>
+<script src="i18n.js?v=20261209"></script>
+<script type="module" src="auth-guard.js?v=20261209"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -656,6 +656,7 @@ const ICONS = {
   user: '<circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   chev: '<path d="M14.5 6l-6 6 6 6"/>',
+  road: '<path d="M8 21 10.5 3M16 21 13.5 3"/><path d="M12 6v2.5M12 11v2.5M12 16.5V19" stroke-width="2.2"/>',
   race: '<path d="M5 21V4"/><path d="M5 4h13l-2.5 4L18 12H5"/><path d="M8 4v8M11.5 4v8" stroke-width="1"/>',
   spin: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.2"/><path d="M12 3.5v6.3M12 14.2v6.3M3.5 12h6.3M14.2 12h6.3"/>',
   sound: '<path d="M4 9.5v5h3.6l4.4 3.8V5.7L7.6 9.5z"/><path d="M15.6 9a4.2 4.2 0 0 1 0 6M18 6.6a7.6 7.6 0 0 1 0 10.8"/>',
@@ -1285,11 +1286,13 @@ $('whereBtn').onclick = () => { location.href = MAP_PAGE; };
   function gamesMenu() {
     openSheet(t('h.game'), '<p class="muted">' + esc(t('gm.lead')) + '</p><div class="gmlist"><button class="gm" id="gmSpin" type="button"><span class="gmi">' + icon('spin', 30) + '</span>' +
       '<span class="gmt"><b>' + esc(t('h.spin.label')) + '</b><small id="gmSub"></small></span><span class="gmpill" id="gmPill"></span></button>' +
-      '<button class="gm" id="gmRace" type="button"><span class="gmi">' + icon('race', 30) + '</span><span class="gmt"><b>' + esc(t('rc.title')) + '</b><small>' + esc(t('gm.race.sub')) + '</small></span><span class="gmpill">' + esc(t('rc.play')) + '</span></button></div><p class="muted gmmore">' + esc(t('gm.more')) + '</p>');
+      '<button class="gm" id="gmRace" type="button"><span class="gmi">' + icon('race', 30) + '</span><span class="gmt"><b>' + esc(t('rc.title')) + '</b><small>' + esc(t('gm.race.sub')) + '</small></span><span class="gmpill">' + esc(t('rc.play')) + '</span></button>' +
+      '<button class="gm" id="gmRun" type="button"><span class="gmi">' + icon('road', 30) + '</span><span class="gmt"><b>' + esc(t('rn.title')) + '</b><small>' + esc(t('gm.run.sub')) + '</small></span><span class="gmpill">' + esc(t('rc.play')) + '</span></button></div><p class="muted gmmore">' + esc(t('gm.more')) + '</p>');
     const paint = () => { const g = $('gmSpin'); if (!g) return false; const u = spun(); g.classList.toggle('used', u); g.setAttribute('aria-disabled', String(u));
       $('gmSub').textContent = u ? t('sp.next', { t: hms(untilReset()) }) : t('gm.sub'); $('gmPill').textContent = u ? t('gm.wait') : t('gm.go'); return true; };
     paint(); const iv = setInterval(() => { if (!$('sheet').classList.contains('open') || !paint()) clearInterval(iv); }, 1000);
     $('gmSpin').onclick = () => { if (spun()) return; closeSheet(); setTimeout(begin, 320); };
+    $('gmRun').onclick = () => { closeSheet(); setTimeout(() => window.bus16Run && window.bus16Run.open(), 260); };      // the route runner lives in runner.js
     $('gmRace').onclick = () => { closeSheet(); setTimeout(() => window.bus16Race && window.bus16Race.open(), 260); };      // the race game lives in race.js      // menu closes, then the camera dives into the front wheel
   }
   $('gameBtn').onclick = gamesMenu;
@@ -1327,7 +1330,9 @@ $('whereBtn').onclick = () => { location.href = MAP_PAGE; };
 })();
 
 </script>
-<script src="race-core.js?v=20261207"></script>
-<script src="race.js?v=20261207"></script>
+<script src="race-core.js?v=20261209"></script>
+<script src="race.js?v=20261209"></script>
+<script src="runner-core.js?v=20261209"></script>
+<script src="runner.js?v=20261209"></script>
 </body>
 </html>
